@@ -107,6 +107,34 @@ class JvmIoctlTest {
     }
 
     @Test
+    fun nativeMemoryAndPointerArePassedWithoutCopying() {
+        assumeLinux()
+        val fds = pipe()
+        try {
+            val payload = byteArrayOf(1, 2, 3, 4, 5)
+            assertEquals(payload.size, libc.write(fds[1], payload, payload.size))
+
+            NativeMemory(4).use { memory ->
+                assertEquals(0, Ioctl.ioctl(fds[0], fionread, memory))
+                assertEquals(payload.size, memory.getInt(0))
+                assertEquals(0, Ioctl.errno())
+            }
+
+            NativeMemory(4).use { memory ->
+                assertEquals(0, Ioctl.ioctl(fds[0], fionread, memory.pointer))
+                assertEquals(payload.size, memory.getInt(0))
+            }
+
+            NativeMemory(4).use { memory ->
+                assertEquals(0, Ioctl.ioctlOrThrow(fds[0], fionread, memory))
+                assertEquals(payload.size, memory.getInt(0))
+            }
+        } finally {
+            closeQuietly(fds[0], fds[1])
+        }
+    }
+
+    @Test
     fun failureSetsErrnoAndSuccessResetsIt() {
         assumeLinux()
         val buffer = ByteArray(4)

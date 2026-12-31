@@ -19,7 +19,7 @@ repositories {
 
 dependencies {
     // 多模块 KMP 工程使用 com.github.<user>.<repo>:<module>:<tag>
-    implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.2")
+    implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.3")
 }
 ```
 
@@ -31,6 +31,8 @@ import dev.ioctl.Errno
 import dev.ioctl.Ioctl
 import dev.ioctl.IoctlException
 import dev.ioctl.IoctlRequest
+import dev.ioctl.NativeMemory
+import dev.ioctl.NativePointer
 
 // 1. 无参数命令
 val rc1 = Ioctl.ioctl(fd, 0x540C) // e.g. TIOCEXCL
@@ -69,7 +71,38 @@ val pid = Ioctl.syscall(172L) // aarch64 SYS_getpid；x86_64 为 39
 if (pid == -1L) {
     println("syscall 失败: ${Ioctl.strerror(Ioctl.errno())}")
 }
+
+// 8. 使用内置原生内存包装，不需要引用 JNA 的 Memory / Pointer 类型
+val data = NativeMemory(1024)
+try {
+    data.clear()
+    val command = NativeMemory(16)
+    try {
+        command.setPointer(0, data.pointer) // 结构体内嵌指向 data 的指针
+        command.setInt(8, 1024)             // 长度
+        command.setInt(12, 0)               // flags
+        Ioctl.ioctlOrThrow(fd, CMD, command)
+    } finally {
+        command.close()
+    }
+    val bytes = data.readBytes(0, 64)       // 从原生内存读回数据
+} finally {
+    data.close()
+}
 ```
+
+### 原生内存与指针包装
+
+`NativeMemory` 与 `NativePointer` 位于 `commonMain`，用于替代消费方对 JNA
+`Memory` / `Pointer` 等数据类型的直接引用：
+
+- `NativeMemory(size)` 分配原生内存，`close()` 释放（可重复调用）；支持
+  `clear()`、`read` / `write`、`readBytes` / `writeBytes`，以及按 native 字节序访问
+  `Byte` / `Short` / `Int` / `Long` / `Float` / `Double` / `NativePointer`。
+- `NativeMemory.address` / `.pointer` 用于把地址写入结构体字段（例如指针 + 长度的
+  命令结构），或作为 `Ioctl.ioctl(fd, request, pointer)` 的参数直接传给内核，不走
+  `ByteArray` 拷贝。
+- `NativePointer(address)` 是跨平台的值类型；`NativePointer.NULL` 表示空指针。
 
 ### 如何拿到 fd
 
@@ -115,29 +148,32 @@ unzip -oq -j "$AAR" jni/arm64-v8a/libjnidispatch.so -d jna-bionic
    ```
 2. 打 tag 并推送（tag 即依赖版本号）：
    ```bash
-   git tag v1.0.2
-   git push origin v1.0.2
+   git tag v1.0.3
+   git push origin v1.0.3
    ```
-3. 触发构建并查看日志：
-   - `https://jitpack.io/#aqnya/ioctl-kmp/v1.0.2`
-   - `https://jitpack.io/com/github/aqnya/ioctl-kmp/v1.0.2/build.log`
+   推送 `v*` tag 会自动触发 GitHub Actions 工作流
+   `.github/workflows/publish.yml`：它请求 JitPack 构建该 tag 并轮询构建状态，
+   失败时输出日志。也可以在 Actions 页面通过 `workflow_dispatch` 手动指定已有 tag。
+3. 查看构建日志：
+   - `https://jitpack.io/#aqnya/ioctl-kmp/v1.0.3`
+   - `https://jitpack.io/com/github/aqnya/ioctl-kmp/v1.0.3/build.log`
 4. 构建成功后的依赖坐标：
    ```kotlin
-   implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.2")
+   implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.3")
    ```
 
 说明：
 
 - JitPack 多模块坐标格式为 `com.github.<user>.<repo>:<module>:<tag>`；KMP 元数据中的平台模块（`ioctl-jvm`、`ioctl-android`）会按同一 group 发布，Gradle 可直接解析 `ioctl`。
 - 需要重新构建同一个 tag 时，可在 JitPack 页面点击 Rebuild；公开仓库构件 7 天后不可变。
-- 版本由 `-Pversion` 或 `VERSION` 环境变量提供，本地未指定时默认为 `1.0.2`。
+- 版本由 `-Pversion` 或 `VERSION` 环境变量提供，本地未指定时默认为 `1.0.3`。
 
 ## Android 原生库说明
 
 `ioctl-android` AAR 内置从 JNA Android AAR 提取的 `libjnidispatch.so`（全部 ABI；JNA 5.19.1，LGPL-2.1 / Apache-2.0 双许可），因此消费方只需要：
 
 ```kotlin
-implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.2")
+implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.3")
 ```
 
 不需要再在 app 中执行以下旧 workaround：

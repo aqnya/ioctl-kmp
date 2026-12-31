@@ -14,6 +14,14 @@ internal expect fun nativeIoctlBuffer(
     length: Int,
 ): Int
 
+internal expect fun nativeIoctlPointer(
+    fd: Int,
+    request: Int,
+    pointer: NativePointer,
+): Int
+
+internal expect val nativePointerSize: Int
+
 internal expect fun nativeErrno(): Int
 
 internal expect fun nativeSyscall(number: Long, args: LongArray): Long

@@ -69,6 +69,25 @@ object Ioctl {
     }
 
     /**
+     * `ioctl(fd, request, arg)` where `arg` points to a [NativeMemory]
+     * allocation. Native memory is passed directly to the kernel without
+     * copying, so changes made by the driver are immediately visible through
+     * the allocation.
+     *
+     * @return result of the native call (`-1` on failure).
+     */
+    fun ioctl(fd: Int, request: Int, arg: NativeMemory): Int =
+        ioctl(fd, request, arg.pointer)
+
+    /**
+     * `ioctl(fd, request, arg)` where `arg` is a raw [NativePointer].
+     *
+     * @return result of the native call (`-1` on failure).
+     */
+    fun ioctl(fd: Int, request: Int, arg: NativePointer): Int =
+        nativeIoctlPointer(fd, request, arg)
+
+    /**
      * Invokes Linux syscall [number] with up to six register-sized [args].
      *
      * Arguments are passed by value as native words (`long`), matching the
@@ -102,6 +121,14 @@ object Ioctl {
         offset: Int = 0,
         length: Int = arg.size - offset,
     ): Int = check(ioctl(fd, request, arg, offset, length), fd, request)
+
+    /** Like [ioctl], but throws [IoctlException] when the native call fails. */
+    fun ioctlOrThrow(fd: Int, request: Int, arg: NativeMemory): Int =
+        check(ioctl(fd, request, arg), fd, request)
+
+    /** Like [ioctl], but throws [IoctlException] when the native call fails. */
+    fun ioctlOrThrow(fd: Int, request: Int, arg: NativePointer): Int =
+        check(ioctl(fd, request, arg), fd, request)
 
     /**
      * Error code (`errno`) produced by the most recent failed [ioctl] or

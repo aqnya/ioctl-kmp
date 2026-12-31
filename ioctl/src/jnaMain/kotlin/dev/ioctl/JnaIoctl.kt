@@ -4,6 +4,7 @@ import com.sun.jna.Library
 import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.NativeLong
+import com.sun.jna.Pointer
 import java.lang.ThreadLocal
 
 /**
@@ -64,6 +65,14 @@ internal actual fun nativeIoctlBuffer(
         buffer.close()
     }
 }
+
+internal actual fun nativeIoctlPointer(
+    fd: Int,
+    request: Int,
+    pointer: NativePointer,
+): Int = capture(libc.ioctl(fd, requestWord(request), Pointer(pointer.address)))
+
+internal actual val nativePointerSize: Int = Native.POINTER_SIZE
 
 internal actual fun nativeSyscall(number: Long, args: LongArray): Long {
     val nativeArgs = Array<Any?>(args.size) { NativeLong(args[it]) }
