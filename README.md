@@ -1,0 +1,90 @@
+# ioctl-kmp
+
+Kotlin Multiplatform 库：在 Kotlin 中直接调用 Linux `ioctl(2)`。
+
+- `commonMain`：`Ioctl` API、`IoctlRequest`（`_IO` / `_IOR` / `_IOW` / `_IOWR` 编码与解码）、`Errno`、`IoctlException`
+- `jnaMain`（`jvm` 与 `androidTarget` 共用）：基于 JNA 5.19.1 调用 libc `ioctl`
+- Android 通过 JNA AAR 自带的 `libjnidispatch.so` 支持 armeabi-v7a / arm64-v8a / x86 / x86_64
+- JVM 面向 Linux；请求编码使用 Linux asm-generic 布局（x86、x86_64、arm、arm64、riscv）
+
+## 使用
+
+```kotlin
+dependencies {
+    implementation("dev.ioctl:ioctl:1.0.0") // publishToMavenLocal 之后
+}
+```
+
+`ioctl` 返回原生结果：成功为 `0`（或驱动返回的正值），失败为 `-1`；失败后
+`Ioctl.errno()` 返回当前线程的 errno，成功后重置为 `0`。
+
+```kotlin
+import dev.ioctl.Errno
+import dev.ioctl.Ioctl
+import dev.ioctl.IoctlException
+import dev.ioctl.IoctlRequest
+
+// 1. 无参数命令
+val rc1 = Ioctl.ioctl(fd, 0x540C) // e.g. TIOCEXCL
+
+// 2. 按值传参（不是指针）：Int 零扩展为 32 位，Long 按 native word 传递
+val rc2 = Ioctl.ioctl(fd, 0x540A, 0)          // e.g. TCXONC(TCION)
+val rc3 = Ioctl.ioctl(fd, 0x540A, 1L)         // e.g. TCXONC(TCOOFF)
+
+// 3. 传结构体/缓冲区指针：典型的 _IOR / _IOW / _IOWR 用法
+val flags = ByteArray(8)
+val getFlags = IoctlRequest.ior('f'.code, 1, 8) // FS_IOC_GETFLAGS
+val rc4 = Ioctl.ioctl(fd, getFlags, flags)
+if (rc4 == -1) {
+    val errno = Ioctl.errno()
+    println("ioctl 失败: ${Ioctl.strerror(errno)} ($errno)")
+}
+
+// 4. 直接抛异常
+try {
+    Ioctl.ioctlOrThrow(fd, getFlags, flags)
+} catch (e: IoctlException) {
+    println("errno=${e.errno}: ${e.message}")
+}
+
+// 5. 只使用数组的一段作为缓冲区（调用成功才回写）
+val buffer = ByteArray(64)
+Ioctl.ioctl(fd, getFlags, buffer, offset = 8, length = 8)
+
+// 6. 自定义命令号
+val CMD = IoctlRequest.iowr('x'.code, 3, 16) // _IOWR('x', 3, 16)
+val payload = ByteArray(16)
+Ioctl.ioctlOrThrow(fd, CMD, payload)
+```
+
+### 如何拿到 fd
+
+库只接受已打开的 fd，不负责 `open`/`close`：
+
+- Android：`android.system.Os.open(path, flags, mode)` 直接返回 fd；
+- JVM：通过 `FileInputStream` / `RandomAccessFile` 的 `FileDescriptor`，或 JNA 调用 libc `open`。
+
+### 注意事项
+
+- `ioctl(fd, request, arg: Int/Long)` 把参数**按值**传入第三参数；若驱动期望指针（`_IOR`/`_IOW`/`_IOWR`），必须用 `ByteArray` 重载。
+- `ByteArray` 重载：调用前把 `arg[offset until offset + length]` 拷入本地内存，成功（返回值 `>= 0`）后回写；失败时不改动数组。
+- `Ioctl.errno()` 是线程局部的，只反映本线程最近一次 `Ioctl` 调用。
+- 非 Linux 平台请求编码布局不同；JVM 端仅验证了 Linux。
+- Android 上不需要 NDK：JNA AAR 自带各 ABI 的 `libjnidispatch.so`，随 APK 打包即可。
+
+## 构建与测试
+
+```bash
+./gradlew :ioctl:jvmTest          # common + JVM 测试
+./gradlew :ioctl:assemble         # 编译 JVM 与 Android AAR
+./gradlew :ioctl:publishToMavenLocal
+```
+
+在 Termux/Android 主机上运行 JVM 测试时，glibc 版 JNA 分发库不可用，需要指向
+bionic 版（JNA AAR 中的 `jni/<abi>/libjnidispatch.so`）：
+
+```bash
+unzip -o -j ~/.gradle/caches/modules-2/files-2.1/net.java.dev.jna/jna/5.19.1/*/jna-5.19.1.aar \
+  jni/arm64-v8a/libjnidispatch.so -d /tmp/jna-bionic
+JNA_BOOT_LIBRARY_PATH=/tmp/jna-bionic ./gradlew :ioctl:jvmTest
+```
