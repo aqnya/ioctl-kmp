@@ -16,6 +16,7 @@ import java.lang.ThreadLocal
  */
 private interface LibC : Library {
     fun ioctl(fd: Int, request: NativeLong, vararg args: Any?): Int
+    fun syscall(number: NativeLong, vararg args: Any?): NativeLong
 }
 
 private val libc: LibC by lazy { Native.load("c", LibC::class.java) }
@@ -27,6 +28,11 @@ private fun requestWord(request: Int): NativeLong =
 
 private fun capture(rc: Int): Int {
     // JNA keeps the errno of the native call, but does not clear it on success.
+    lastErrno.set(if (rc < 0) Native.getLastError() else 0)
+    return rc
+}
+
+private fun capture(rc: Long): Long {
     lastErrno.set(if (rc < 0) Native.getLastError() else 0)
     return rc
 }
@@ -57,6 +63,11 @@ internal actual fun nativeIoctlBuffer(
     } finally {
         buffer.close()
     }
+}
+
+internal actual fun nativeSyscall(number: Long, args: LongArray): Long {
+    val nativeArgs = Array<Any?>(args.size) { NativeLong(args[it]) }
+    return capture(libc.syscall(NativeLong(number), *nativeArgs).toLong())
 }
 
 internal actual fun nativeErrno(): Int = lastErrno.get() ?: 0

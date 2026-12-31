@@ -39,6 +39,28 @@ class JvmIoctlTest {
         for (fd in fds) if (fd >= 0) libc.close(fd)
     }
 
+    private fun syscallNumber(name: String): Long {
+        val arch = System.getProperty("os.arch").orEmpty().lowercase()
+        return when (arch) {
+            "amd64", "x86_64" -> when (name) {
+                "getpid" -> 39
+                "close" -> 3
+                else -> error("unknown syscall: $name")
+            }
+            "aarch64", "arm64", "riscv64" -> when (name) {
+                "getpid" -> 172
+                "close" -> 57
+                else -> error("unknown syscall: $name")
+            }
+            "x86", "i386", "i686", "arm", "armv7l", "armeabi-v7a" -> when (name) {
+                "getpid" -> 20
+                "close" -> 6
+                else -> error("unknown syscall: $name")
+            }
+            else -> error("unsupported architecture: $arch")
+        }
+    }
+
     private val fionread = 0x541B
 
     @Test
@@ -153,6 +175,44 @@ class JvmIoctlTest {
             Ioctl.ioctlOrThrow(-1, TCXONC, TCOOFF.toLong())
         }
         assertEquals(Errno.EBADF, error.errno)
+    }
+
+    @Test
+    fun syscallReportsErrnoAndResetsOnSuccess() {
+        assumeLinux()
+        // Invalid fd makes an allowed syscall fail without tripping seccomp.
+        assertEquals(-1L, Ioctl.syscall(syscallNumber("close"), -1L))
+        assertEquals(Errno.EBADF, Ioctl.errno())
+
+        val pid = Ioctl.syscall(syscallNumber("getpid"))
+        assertTrue(pid > 0, "unexpected pid=$pid, errno=${Ioctl.errno()}")
+        assertEquals(0, Ioctl.errno())
+    }
+
+    @Test
+    fun syscallPassesArguments() {
+        assumeLinux()
+        val fds = pipe()
+        try {
+            val readFd = fds[0]
+            assertEquals(0L, Ioctl.syscall(syscallNumber("close"), readFd.toLong()))
+            assertEquals(0, Ioctl.errno())
+            fds[0] = -1
+
+            // The requested fd was closed.
+            assertEquals(-1, Ioctl.ioctl(readFd, fionread, ByteArray(4)))
+            assertEquals(Errno.EBADF, Ioctl.errno())
+        } finally {
+            closeQuietly(fds[0], fds[1])
+        }
+    }
+
+    @Test
+    fun syscallRejectsTooManyArguments() {
+        assumeLinux()
+        assertFailsWith<IllegalArgumentException> {
+            Ioctl.syscall(0, 1, 2, 3, 4, 5, 6, 7)
+        }
     }
 
     @Test

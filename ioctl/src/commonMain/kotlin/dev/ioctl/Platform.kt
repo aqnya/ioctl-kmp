@@ -15,3 +15,5 @@ internal expect fun nativeIoctlBuffer(
 ): Int
 
 internal expect fun nativeErrno(): Int
+
+internal expect fun nativeSyscall(number: Long, args: LongArray): Long

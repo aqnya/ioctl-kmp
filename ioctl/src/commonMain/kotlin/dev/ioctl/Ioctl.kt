@@ -1,7 +1,7 @@
 package dev.ioctl
 
 /**
- * Direct Linux `ioctl(2)` access.
+ * Direct Linux `ioctl(2)` and `syscall(2)` access.
  *
  * The `request` argument is the raw 32-bit command produced by the Linux `_IOC`
  * macros (see [IoctlRequest]). It is passed to libc as an `unsigned long`.
@@ -68,6 +68,20 @@ object Ioctl {
         return nativeIoctlBuffer(fd, request, arg, offset, length)
     }
 
+    /**
+     * Invokes Linux syscall [number] with up to six register-sized [args].
+     *
+     * Arguments are passed by value as native words (`long`), matching the
+     * Linux syscall ABI. Syscall numbers are architecture-specific.
+     *
+     * @return raw libc result: non-negative on success, `-1` on failure.
+     * @throws IllegalArgumentException if more than six arguments are passed.
+     */
+    fun syscall(number: Long, vararg args: Long): Long {
+        require(args.size <= 6) { "syscall supports at most 6 arguments: ${args.size}" }
+        return nativeSyscall(number, args)
+    }
+
     /** Like [ioctl], but throws [IoctlException] when the native call fails. */
     fun ioctlOrThrow(fd: Int, request: Int): Int =
         check(ioctl(fd, request), fd, request)
@@ -90,8 +104,8 @@ object Ioctl {
     ): Int = check(ioctl(fd, request, arg, offset, length), fd, request)
 
     /**
-     * Error code (`errno`) produced by the most recent failed [ioctl] call on
-     * the current thread. `0` after a successful call.
+     * Error code (`errno`) produced by the most recent failed [ioctl] or
+     * [syscall] call on the current thread. `0` after a successful call.
      */
     fun errno(): Int = nativeErrno()
 

@@ -1,9 +1,9 @@
 # ioctl-kmp
 
-Kotlin Multiplatform 库：在 Kotlin 中直接调用 Linux `ioctl(2)`。
+Kotlin Multiplatform 库：在 Kotlin 中直接调用 Linux `ioctl(2)` 与 `syscall(2)`。
 
-- `commonMain`：`Ioctl` API、`IoctlRequest`（`_IO` / `_IOR` / `_IOW` / `_IOWR` 编码与解码）、`Errno`、`IoctlException`
-- `jnaMain`（`jvm` 与 `androidTarget` 共用）：基于 JNA 5.19.1 调用 libc `ioctl`
+- `commonMain`：`Ioctl` API（含 `syscall`）、`IoctlRequest`（`_IO` / `_IOR` / `_IOW` / `_IOWR` 编码与解码）、`Errno`、`IoctlException`
+- `jnaMain`（`jvm` 与 `androidTarget` 共用）：基于 JNA 5.19.1 调用 libc `ioctl` / `syscall`
 - Android 通过 JNA AAR 自带的 `libjnidispatch.so` 支持 armeabi-v7a / arm64-v8a / x86 / x86_64
 - JVM 面向 Linux；请求编码使用 Linux asm-generic 布局（x86、x86_64、arm、arm64、riscv）
 - 许可证：Apache-2.0
@@ -19,7 +19,7 @@ repositories {
 
 dependencies {
     // 多模块 KMP 工程使用 com.github.<user>.<repo>:<module>:<tag>
-    implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.1")
+    implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.2")
 }
 ```
 
@@ -63,6 +63,12 @@ Ioctl.ioctl(fd, getFlags, buffer, offset = 8, length = 8)
 val CMD = IoctlRequest.iowr('x'.code, 3, 16) // _IOWR('x', 3, 16)
 val payload = ByteArray(16)
 Ioctl.ioctlOrThrow(fd, CMD, payload)
+
+// 7. 直接调用 Linux syscall（最多 6 个参数，按 native word 传递）
+val pid = Ioctl.syscall(172L) // aarch64 SYS_getpid；x86_64 为 39
+if (pid == -1L) {
+    println("syscall 失败: ${Ioctl.strerror(Ioctl.errno())}")
+}
 ```
 
 ### 如何拿到 fd
@@ -76,7 +82,8 @@ Ioctl.ioctlOrThrow(fd, CMD, payload)
 
 - `ioctl(fd, request, arg: Int/Long)` 把参数**按值**传入第三参数；若驱动期望指针（`_IOR`/`_IOW`/`_IOWR`），必须用 `ByteArray` 重载。
 - `ByteArray` 重载：调用前把 `arg[offset until offset + length]` 拷入本地内存，成功（返回值 `>= 0`）后回写；失败时不改动数组。
-- `Ioctl.errno()` 是线程局部的，只反映本线程最近一次 `Ioctl` 调用。
+- `Ioctl.syscall(number, vararg args: Long)` 直接调用 libc `syscall`：参数按 native word 传递，最多 6 个；失败返回 `-1` 并设置 `Ioctl.errno()`。仅支持按值传递的整数参数。
+- `Ioctl.errno()` 是线程局部的，只反映本线程最近一次 `ioctl`/`syscall` 调用。
 - 非 Linux 平台请求编码布局不同；JVM 端仅验证了 Linux。
 - Android 上不需要 NDK：JNA AAR 自带各 ABI 的 `libjnidispatch.so`，随 APK 打包即可。
 
@@ -108,29 +115,29 @@ unzip -oq -j "$AAR" jni/arm64-v8a/libjnidispatch.so -d jna-bionic
    ```
 2. 打 tag 并推送（tag 即依赖版本号）：
    ```bash
-   git tag v1.0.1
-   git push origin v1.0.1
+   git tag v1.0.2
+   git push origin v1.0.2
    ```
 3. 触发构建并查看日志：
-   - `https://jitpack.io/#aqnya/ioctl-kmp/v1.0.1`
-   - `https://jitpack.io/com/github/aqnya/ioctl-kmp/v1.0.1/build.log`
+   - `https://jitpack.io/#aqnya/ioctl-kmp/v1.0.2`
+   - `https://jitpack.io/com/github/aqnya/ioctl-kmp/v1.0.2/build.log`
 4. 构建成功后的依赖坐标：
    ```kotlin
-   implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.1")
+   implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.2")
    ```
 
 说明：
 
 - JitPack 多模块坐标格式为 `com.github.<user>.<repo>:<module>:<tag>`；KMP 元数据中的平台模块（`ioctl-jvm`、`ioctl-android`）会按同一 group 发布，Gradle 可直接解析 `ioctl`。
 - 需要重新构建同一个 tag 时，可在 JitPack 页面点击 Rebuild；公开仓库构件 7 天后不可变。
-- 版本由 `-Pversion` 或 `VERSION` 环境变量提供，本地未指定时默认为 `1.0.1`。
+- 版本由 `-Pversion` 或 `VERSION` 环境变量提供，本地未指定时默认为 `1.0.2`。
 
 ## Android 原生库说明
 
 `ioctl-android` AAR 内置从 JNA Android AAR 提取的 `libjnidispatch.so`（全部 ABI；JNA 5.19.1，LGPL-2.1 / Apache-2.0 双许可），因此消费方只需要：
 
 ```kotlin
-implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.1")
+implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.2")
 ```
 
 不需要再在 app 中执行以下旧 workaround：

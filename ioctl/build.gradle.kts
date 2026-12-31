@@ -13,7 +13,7 @@ plugins {
 group = "com.github.aqnya.ioctl-kmp"
 version = providers.gradleProperty("version")
     .orElse(providers.environmentVariable("VERSION"))
-    .orElse("1.0.1")
+    .orElse("1.0.2")
     .get()
 
 kotlin {
