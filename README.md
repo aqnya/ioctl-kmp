@@ -19,7 +19,7 @@ repositories {
 
 dependencies {
     // 多模块 KMP 工程使用 com.github.<user>.<repo>:<module>:<tag>
-    implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.0")
+    implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.1")
 }
 ```
 
@@ -108,19 +108,40 @@ unzip -oq -j "$AAR" jni/arm64-v8a/libjnidispatch.so -d jna-bionic
    ```
 2. 打 tag 并推送（tag 即依赖版本号）：
    ```bash
-   git tag v1.0.0
-   git push origin v1.0.0
+   git tag v1.0.1
+   git push origin v1.0.1
    ```
 3. 触发构建并查看日志：
-   - `https://jitpack.io/#aqnya/ioctl-kmp/v1.0.0`
-   - `https://jitpack.io/com/github/aqnya/ioctl-kmp/v1.0.0/build.log`
+   - `https://jitpack.io/#aqnya/ioctl-kmp/v1.0.1`
+   - `https://jitpack.io/com/github/aqnya/ioctl-kmp/v1.0.1/build.log`
 4. 构建成功后的依赖坐标：
    ```kotlin
-   implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.0")
+   implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.1")
    ```
 
 说明：
 
 - JitPack 多模块坐标格式为 `com.github.<user>.<repo>:<module>:<tag>`；KMP 元数据中的平台模块（`ioctl-jvm`、`ioctl-android`）会按同一 group 发布，Gradle 可直接解析 `ioctl`。
 - 需要重新构建同一个 tag 时，可在 JitPack 页面点击 Rebuild；公开仓库构件 7 天后不可变。
-- 版本由 `-Pversion` 或 `VERSION` 环境变量提供，本地未指定时默认为 `1.0.0`。
+- 版本由 `-Pversion` 或 `VERSION` 环境变量提供，本地未指定时默认为 `1.0.1`。
+
+## Android 原生库说明
+
+`ioctl-android` AAR 内置从 JNA Android AAR 提取的 `libjnidispatch.so`（全部 ABI；JNA 5.19.1，LGPL-2.1 / Apache-2.0 双许可），因此消费方只需要：
+
+```kotlin
+implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.1")
+```
+
+不需要再在 app 中执行以下旧 workaround：
+
+```kotlin
+// v1.0.0 的 workaround，v1.0.1 起不再需要
+implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.0") {
+    exclude(group = "net.java.dev.jna", module = "jna")
+}
+implementation("net.java.dev.jna:jna:5.19.1@aar")
+```
+
+背景：v1.0.0 的 Gradle metadata 将 JNA 依赖发布成普通 JAR，Android 运行时缺少
+`libjnidispatch.so`；v1.0.1 将 JNA 的原生库打包进 `ioctl-android` AAR 修复。

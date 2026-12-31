@@ -13,7 +13,7 @@ plugins {
 group = "com.github.aqnya.ioctl-kmp"
 version = providers.gradleProperty("version")
     .orElse(providers.environmentVariable("VERSION"))
-    .orElse("1.0.0")
+    .orElse("1.0.1")
     .get()
 
 kotlin {
@@ -47,10 +47,12 @@ kotlin {
             }
         }
 
-        val jnaMain by getting
-
-        val jvmMain by getting {
+        val jnaMain by getting {
             dependencies {
+                // Plain JNA JAR for both JVM and Android. Android native libraries
+                // cannot be expressed as a transitive AAR dependency in Gradle
+                // module metadata, so ioctl-android bundles libjnidispatch.so
+                // itself (see extractJnaNativeLibs below).
                 implementation("net.java.dev.jna:jna:5.19.1")
             }
         }
@@ -60,13 +62,29 @@ kotlin {
                 implementation(kotlin("test"))
             }
         }
-
-        val androidMain by getting {
-            dependencies {
-                implementation("net.java.dev.jna:jna:5.19.1@aar")
-            }
-        }
     }
+}
+
+val jnaAndroidNative by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+dependencies {
+    jnaAndroidNative("net.java.dev.jna:jna:5.19.1@aar")
+}
+
+val jnaNativeDir = layout.buildDirectory.dir("generated/jnaNative")
+
+val extractJnaNativeLibs by tasks.registering(Sync::class) {
+    description = "Extracts libjnidispatch.so from the JNA AAR into the Android AAR"
+    val jnaAar = jnaAndroidNative.elements.map { it.single().asFile }
+    inputs.file(jnaAar)
+    from(jnaAar.map { zipTree(it) }) {
+        include("jni/**/libjnidispatch.so")
+        includeEmptyDirs = false
+    }
+    into(jnaNativeDir)
 }
 
 android {
@@ -82,6 +100,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    sourceSets.getByName("main") {
+        jniLibs.srcDir(jnaNativeDir.map { it.dir("jni") })
+    }
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(extractJnaNativeLibs)
 }
 
 publishing {
