@@ -6,12 +6,20 @@ Kotlin Multiplatform 库：在 Kotlin 中直接调用 Linux `ioctl(2)`。
 - `jnaMain`（`jvm` 与 `androidTarget` 共用）：基于 JNA 5.19.1 调用 libc `ioctl`
 - Android 通过 JNA AAR 自带的 `libjnidispatch.so` 支持 armeabi-v7a / arm64-v8a / x86 / x86_64
 - JVM 面向 Linux；请求编码使用 Linux asm-generic 布局（x86、x86_64、arm、arm64、riscv）
+- 许可证：Apache-2.0
 
-## 使用
+## 使用（JitPack）
 
 ```kotlin
+// settings.gradle.kts / settings.gradle
+repositories {
+    mavenCentral()
+    maven("https://jitpack.io")
+}
+
 dependencies {
-    implementation("dev.ioctl:ioctl:1.0.0") // publishToMavenLocal 之后
+    // 多模块 KMP 工程使用 com.github.<user>.<repo>:<module>:<tag>
+    implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.0")
 }
 ```
 
@@ -77,14 +85,42 @@ Ioctl.ioctlOrThrow(fd, CMD, payload)
 ```bash
 ./gradlew :ioctl:jvmTest          # common + JVM 测试
 ./gradlew :ioctl:assemble         # 编译 JVM 与 Android AAR
-./gradlew :ioctl:publishToMavenLocal
 ```
 
 在 Termux/Android 主机上运行 JVM 测试时，glibc 版 JNA 分发库不可用，需要指向
 bionic 版（JNA AAR 中的 `jni/<abi>/libjnidispatch.so`）：
 
 ```bash
-unzip -o -j ~/.gradle/caches/modules-2/files-2.1/net.java.dev.jna/jna/5.19.1/*/jna-5.19.1.aar \
-  jni/arm64-v8a/libjnidispatch.so -d /tmp/jna-bionic
-JNA_BOOT_LIBRARY_PATH=/tmp/jna-bionic ./gradlew :ioctl:jvmTest
+mkdir -p jna-bionic
+AAR=$(find ~/.gradle/caches/modules-2/files-2.1/net.java.dev.jna/jna/5.19.1 -name 'jna-5.19.1.aar' | head -1)
+unzip -oq -j "$AAR" jni/arm64-v8a/libjnidispatch.so -d jna-bionic
+./gradlew :ioctl:jvmTest -PjnaBootLibraryPath="$PWD/jna-bionic"
 ```
+
+## 发布（JitPack）
+
+仓库已配置 `jitpack.yml`（OpenJDK 17 + 只执行 `:ioctl:publishToMavenLocal`，跳过测试）：
+
+1. 提交并推送代码：
+   ```bash
+   git add -A && git commit -m "chore: prepare jitpack release"
+   git push origin main
+   ```
+2. 打 tag 并推送（tag 即依赖版本号）：
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+3. 触发构建并查看日志：
+   - `https://jitpack.io/#aqnya/ioctl-kmp/v1.0.0`
+   - `https://jitpack.io/com/github/aqnya/ioctl-kmp/v1.0.0/build.log`
+4. 构建成功后的依赖坐标：
+   ```kotlin
+   implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.0")
+   ```
+
+说明：
+
+- JitPack 多模块坐标格式为 `com.github.<user>.<repo>:<module>:<tag>`；KMP 元数据中的平台模块（`ioctl-jvm`、`ioctl-android`）会按同一 group 发布，Gradle 可直接解析 `ioctl`。
+- 需要重新构建同一个 tag 时，可在 JitPack 页面点击 Rebuild；公开仓库构件 7 天后不可变。
+- 版本由 `-Pversion` 或 `VERSION` 环境变量提供，本地未指定时默认为 `1.0.0`。

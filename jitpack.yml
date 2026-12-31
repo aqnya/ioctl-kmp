@@ -1,0 +1,4 @@
+jdk:
+  - openjdk17
+install:
+  - ./gradlew :ioctl:publishToMavenLocal -Pversion="${VERSION}" -x test --no-daemon
