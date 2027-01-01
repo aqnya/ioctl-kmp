@@ -179,12 +179,14 @@ implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.4")
 ```
 
 `ioctl-jvm` 仍使用 JNA 5.19.1。JNI 源码位于
-`ioctl/src/androidMain/cpp/ioctl_jni.c`，重新编译各 ABI：
+`ioctl/src/androidMain/cpp/ioctl_jni.c`，由 GitHub Actions 工作流
+`.github/workflows/build-native.yml` 在 Ubuntu 上使用官方 Android NDK 构建
+所有 ABI，并自动提交更新后的 `jniLibs`。本地重新编译需安装 Android NDK 并设置
+`ANDROID_NDK_HOME`：
 
 ```bash
 ./ioctl/src/androidMain/cpp/build-android-jni.sh
 ```
 
-在 Termux 上编译全部 ABI 前需要先安装 `ndk-multilib`（`pkg install ndk-multilib`）。
 旧版本（v1.0.3 及更早）的 `ioctl-android` 曾通过 JNA AAR 的 `libjnidispatch.so`
 实现；现在改为内置 JNI 后不再需要 JNA 的原生库或依赖。

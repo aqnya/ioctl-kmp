@@ -1,50 +1,56 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds libioctl_kmp.so for all Android ABIs bundled in the AAR.
-# On Termux, install `ndk-multilib` first so the non-aarch64 sysroots exist.
+# Builds libioctl_kmp.so for all Android ABIs bundled in the AAR using the
+# official Android NDK. Set ANDROID_NDK_HOME (or ANDROID_NDK_ROOT) to the NDK:
+#   ./ioctl/src/androidMain/cpp/build-android-jni.sh
 cd "$(dirname "$0")"
 
-JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")") }"
-JAVA_HOME="${JAVA_HOME% }"
-JNI_INCLUDE="$JAVA_HOME/include"
-JNI_LINUX_INCLUDE="$JAVA_HOME/include/linux"
-PREFIX="${PREFIX:-/usr}"
+if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
+    ANDROID_NDK_HOME="${ANDROID_NDK_ROOT:-}"
+fi
+if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
+    for root in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" "$HOME/Android/Sdk"; do
+        if [[ -n "$root" && -d "$root/ndk" ]]; then
+            ANDROID_NDK_HOME="$(find "$root/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+            [[ -n "$ANDROID_NDK_HOME" ]] && break
+        fi
+    done
+fi
+if [[ -z "${ANDROID_NDK_HOME:-}" || ! -d "$ANDROID_NDK_HOME" ]]; then
+    echo "Android NDK not found; set ANDROID_NDK_HOME to an installed NDK." >&2
+    exit 1
+fi
 
-CC="${CC:-clang}"
+TOOLCHAIN=""
+for host_tag in linux-x86_64 darwin-x86_64 darwin-arm64; do
+    candidate="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host_tag"
+    if [[ -x "$candidate/bin/llvm-strip" ]]; then
+        TOOLCHAIN="$candidate"
+        break
+    fi
+done
+if [[ -z "$TOOLCHAIN" ]]; then
+    echo "Unsupported NDK host toolchain under $ANDROID_NDK_HOME" >&2
+    exit 1
+fi
+
 OUT_DIR="../jniLibs"
+API=21
 TARGETS=(
-    "arm64-v8a:aarch64-linux-android21:aarch64-linux-android"
-    "armeabi-v7a:armv7a-linux-androideabi21:arm-linux-androideabi"
-    "x86:i686-linux-android21:i686-linux-android"
-    "x86_64:x86_64-linux-android21:x86_64-linux-android"
+    "arm64-v8a:aarch64-linux-android${API}"
+    "armeabi-v7a:armv7a-linux-androideabi${API}"
+    "x86:i686-linux-android${API}"
+    "x86_64:x86_64-linux-android${API}"
 )
 
 for entry in "${TARGETS[@]}"; do
-    IFS=: read -r abi triple libdir <<< "$entry"
+    IFS=: read -r abi target <<< "$entry"
     mkdir -p "$OUT_DIR/$abi"
-    extra_flags=()
-    if [[ -d "$PREFIX/opt/ndk-multilib/$libdir/lib" ]]; then
-        extra_flags+=("-L$PREFIX/opt/ndk-multilib/$libdir/lib")
-    fi
-    "$CC" \
-        "--target=$triple" \
+    "$TOOLCHAIN/bin/${target}-clang" \
         -shared -fPIC -O2 -Wall -Wextra \
-        -I"$JNI_INCLUDE" -I"$JNI_LINUX_INCLUDE" \
-        "${extra_flags[@]}" \
         ioctl_jni.c \
         -o "$OUT_DIR/$abi/libioctl_kmp.so" \
         -Wl,-soname,libioctl_kmp.so
-    if command -v llvm-strip >/dev/null 2>&1; then
-        llvm-strip --strip-unneeded "$OUT_DIR/$abi/libioctl_kmp.so"
-    fi
-    if command -v patchelf >/dev/null 2>&1; then
-        patchelf --remove-rpath "$OUT_DIR/$abi/libioctl_kmp.so"
-    fi
-    if command -v llvm-objcopy >/dev/null 2>&1; then
-        llvm-objcopy \
-            --remove-section .note.android.ident \
-            --remove-section .comment \
-            "$OUT_DIR/$abi/libioctl_kmp.so"
-    fi
+    "$TOOLCHAIN/bin/llvm-strip" --strip-unneeded "$OUT_DIR/$abi/libioctl_kmp.so"
 done

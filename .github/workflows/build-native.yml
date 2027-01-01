@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Build Android native libraries
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ioctl/src/androidMain/cpp/**'
+      - '.github/workflows/build-native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  NDK_VERSION: '27.2.12479018'
+
+jobs:
+  build-native:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: sdkmanager "ndk;${NDK_VERSION}" > /dev/null
+
+      - name: Build JNI libraries
+        run: ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}" ./ioctl/src/androidMain/cpp/build-android-jni.sh
+
+      - name: Upload JNI libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: ioctl-kmp-android-jni
+          path: ioctl/src/androidMain/jniLibs/**/libioctl_kmp.so
+          if-no-files-found: error
+
+      - name: Commit updated JNI libraries
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- ioctl/src/androidMain/jniLibs; then
+            echo "JNI libraries are already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ioctl/src/androidMain/jniLibs
+          git commit -m "chore: rebuild Android JNI libraries with NDK ${NDK_VERSION}"
+          git push
