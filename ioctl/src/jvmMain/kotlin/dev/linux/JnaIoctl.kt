@@ -1,4 +1,4 @@
-package dev.ioctl
+package dev.linux
 
 import com.sun.jna.Library
 import com.sun.jna.Memory

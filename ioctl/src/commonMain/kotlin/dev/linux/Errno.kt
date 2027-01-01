@@ -1,4 +1,4 @@
-package dev.ioctl
+package dev.linux
 
 /** Linux `errno` values relevant to `ioctl(2)` (asm-generic numbering). */
 object Errno {

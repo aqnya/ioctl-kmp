@@ -1,4 +1,4 @@
-package dev.ioctl
+package dev.linux
 
 import com.sun.jna.Library
 import com.sun.jna.Native
@@ -72,9 +72,9 @@ class JvmIoctlTest {
             assertEquals(payload.size, libc.write(fds[1], payload, payload.size))
 
             val buffer = ByteArray(8)
-            val rc = Ioctl.ioctl(fds[0], fionread, buffer, offset = 2, length = 4)
+            val rc = Kernel.ioctl(fds[0], fionread, buffer, offset = 2, length = 4)
             assertEquals(0, rc)
-            assertEquals(0, Ioctl.errno())
+            assertEquals(0, Kernel.errno())
 
             val available = ByteBuffer.wrap(buffer, 2, 4)
                 .order(ByteOrder.nativeOrder())
@@ -98,7 +98,7 @@ class JvmIoctlTest {
             assertEquals(payload.size, libc.write(fds[1], payload, payload.size))
 
             val buffer = ByteArray(4)
-            assertEquals(0, Ioctl.ioctl(fds[0], fionread, buffer))
+            assertEquals(0, Kernel.ioctl(fds[0], fionread, buffer))
             val available = ByteBuffer.wrap(buffer).order(ByteOrder.nativeOrder()).int
             assertEquals(payload.size, available)
         } finally {
@@ -115,18 +115,18 @@ class JvmIoctlTest {
             assertEquals(payload.size, libc.write(fds[1], payload, payload.size))
 
             NativeMemory(4).use { memory ->
-                assertEquals(0, Ioctl.ioctl(fds[0], fionread, memory))
+                assertEquals(0, Kernel.ioctl(fds[0], fionread, memory))
                 assertEquals(payload.size, memory.getInt(0))
-                assertEquals(0, Ioctl.errno())
+                assertEquals(0, Kernel.errno())
             }
 
             NativeMemory(4).use { memory ->
-                assertEquals(0, Ioctl.ioctl(fds[0], fionread, memory.pointer))
+                assertEquals(0, Kernel.ioctl(fds[0], fionread, memory.pointer))
                 assertEquals(payload.size, memory.getInt(0))
             }
 
             NativeMemory(4).use { memory ->
-                assertEquals(0, Ioctl.ioctlOrThrow(fds[0], fionread, memory))
+                assertEquals(0, Kernel.ioctlOrThrow(fds[0], fionread, memory))
                 assertEquals(payload.size, memory.getInt(0))
             }
         } finally {
@@ -140,16 +140,16 @@ class JvmIoctlTest {
         val buffer = ByteArray(4)
 
         val sentinel = byteArrayOf(1, 2, 3, 4)
-        assertEquals(-1, Ioctl.ioctl(-1, fionread, sentinel))
-        assertEquals(Errno.EBADF, Ioctl.errno())
-        assertEquals("Bad file descriptor", Ioctl.strerror(Ioctl.errno()))
+        assertEquals(-1, Kernel.ioctl(-1, fionread, sentinel))
+        assertEquals(Errno.EBADF, Kernel.errno())
+        assertEquals("Bad file descriptor", Kernel.strerror(Kernel.errno()))
         // A failed call must not write back into the user array.
         assertContentEquals(byteArrayOf(1, 2, 3, 4), sentinel)
 
         val fds = pipe()
         try {
-            assertEquals(0, Ioctl.ioctl(fds[0], fionread, buffer))
-            assertEquals(0, Ioctl.errno())
+            assertEquals(0, Kernel.ioctl(fds[0], fionread, buffer))
+            assertEquals(0, Kernel.errno())
         } finally {
             closeQuietly(fds[0], fds[1])
         }
@@ -159,7 +159,7 @@ class JvmIoctlTest {
     fun ioctlOrThrowReportsErrno() {
         assumeLinux()
         val error = assertFailsWith<IoctlException> {
-            Ioctl.ioctlOrThrow(-1, fionread, ByteArray(4))
+            Kernel.ioctlOrThrow(-1, fionread, ByteArray(4))
         }
         assertEquals(Errno.EBADF, error.errno)
         assertTrue(error.message!!.contains("Bad file descriptor"))
@@ -173,21 +173,21 @@ class JvmIoctlTest {
         assertTrue(fd >= 0, "open(/dev/ptmx) failed: errno=${Native.getLastError()}")
         try {
             // TIOCEXCL: no argument.
-            assertEquals(0, Ioctl.ioctl(fd, TIOCEXCL))
-            assertEquals(0, Ioctl.errno())
+            assertEquals(0, Kernel.ioctl(fd, TIOCEXCL))
+            assertEquals(0, Kernel.errno())
 
             // TCXONC: int argument (TCION = 0).
-            assertEquals(0, Ioctl.ioctl(fd, TCXONC, TCION))
-            assertEquals(0, Ioctl.errno())
+            assertEquals(0, Kernel.ioctl(fd, TCXONC, TCION))
+            assertEquals(0, Kernel.errno())
 
             // TCXONC: long argument (TCOOFF = 1), then resume output.
-            assertEquals(0, Ioctl.ioctl(fd, TCXONC, TCOOFF.toLong()))
-            assertEquals(0, Ioctl.ioctl(fd, TCXONC, TCION))
+            assertEquals(0, Kernel.ioctl(fd, TCXONC, TCOOFF.toLong()))
+            assertEquals(0, Kernel.ioctl(fd, TCXONC, TCION))
 
             // TIOCGWINSZ: buffer argument.
             val winsize = ByteArray(8)
-            assertEquals(0, Ioctl.ioctl(fd, TIOCGWINSZ, winsize))
-            assertEquals(0, Ioctl.errno())
+            assertEquals(0, Kernel.ioctl(fd, TIOCGWINSZ, winsize))
+            assertEquals(0, Kernel.errno())
         } finally {
             closeQuietly(fd)
         }
@@ -196,11 +196,11 @@ class JvmIoctlTest {
     @Test
     fun scalarFailureSetsErrno() {
         assumeLinux()
-        assertEquals(-1, Ioctl.ioctl(-1, TCXONC, TCION))
-        assertEquals(Errno.EBADF, Ioctl.errno())
+        assertEquals(-1, Kernel.ioctl(-1, TCXONC, TCION))
+        assertEquals(Errno.EBADF, Kernel.errno())
 
         val error = assertFailsWith<IoctlException> {
-            Ioctl.ioctlOrThrow(-1, TCXONC, TCOOFF.toLong())
+            Kernel.ioctlOrThrow(-1, TCXONC, TCOOFF.toLong())
         }
         assertEquals(Errno.EBADF, error.errno)
     }
@@ -209,12 +209,12 @@ class JvmIoctlTest {
     fun syscallReportsErrnoAndResetsOnSuccess() {
         assumeLinux()
         // Invalid fd makes an allowed syscall fail without tripping seccomp.
-        assertEquals(-1L, Ioctl.syscall(syscallNumber("close"), -1L))
-        assertEquals(Errno.EBADF, Ioctl.errno())
+        assertEquals(-1L, Kernel.syscall(syscallNumber("close"), -1L))
+        assertEquals(Errno.EBADF, Kernel.errno())
 
-        val pid = Ioctl.syscall(syscallNumber("getpid"))
-        assertTrue(pid > 0, "unexpected pid=$pid, errno=${Ioctl.errno()}")
-        assertEquals(0, Ioctl.errno())
+        val pid = Kernel.syscall(syscallNumber("getpid"))
+        assertTrue(pid > 0, "unexpected pid=$pid, errno=${Kernel.errno()}")
+        assertEquals(0, Kernel.errno())
     }
 
     @Test
@@ -223,13 +223,13 @@ class JvmIoctlTest {
         val fds = pipe()
         try {
             val readFd = fds[0]
-            assertEquals(0L, Ioctl.syscall(syscallNumber("close"), readFd.toLong()))
-            assertEquals(0, Ioctl.errno())
+            assertEquals(0L, Kernel.syscall(syscallNumber("close"), readFd.toLong()))
+            assertEquals(0, Kernel.errno())
             fds[0] = -1
 
             // The requested fd was closed.
-            assertEquals(-1, Ioctl.ioctl(readFd, fionread, ByteArray(4)))
-            assertEquals(Errno.EBADF, Ioctl.errno())
+            assertEquals(-1, Kernel.ioctl(readFd, fionread, ByteArray(4)))
+            assertEquals(Errno.EBADF, Kernel.errno())
         } finally {
             closeQuietly(fds[0], fds[1])
         }
@@ -239,7 +239,7 @@ class JvmIoctlTest {
     fun syscallRejectsTooManyArguments() {
         assumeLinux()
         assertFailsWith<IllegalArgumentException> {
-            Ioctl.syscall(0, 1, 2, 3, 4, 5, 6, 7)
+            Kernel.syscall(0, 1, 2, 3, 4, 5, 6, 7)
         }
     }
 
@@ -247,14 +247,14 @@ class JvmIoctlTest {
     fun bufferBoundsAreCheckedBeforeSyscall() {
         assumeLinux()
         val buffer = ByteArray(4)
-        assertFailsWith<IllegalArgumentException> { Ioctl.ioctl(-1, fionread, buffer, -1, 1) }
-        assertFailsWith<IllegalArgumentException> { Ioctl.ioctl(-1, fionread, buffer, 0, -1) }
-        assertFailsWith<IllegalArgumentException> { Ioctl.ioctl(-1, fionread, buffer, 2, 3) }
-        assertFailsWith<IllegalArgumentException> { Ioctl.ioctl(-1, fionread, buffer, 5, 0) }
+        assertFailsWith<IllegalArgumentException> { Kernel.ioctl(-1, fionread, buffer, -1, 1) }
+        assertFailsWith<IllegalArgumentException> { Kernel.ioctl(-1, fionread, buffer, 0, -1) }
+        assertFailsWith<IllegalArgumentException> { Kernel.ioctl(-1, fionread, buffer, 2, 3) }
+        assertFailsWith<IllegalArgumentException> { Kernel.ioctl(-1, fionread, buffer, 5, 0) }
 
         // Empty trailing slice is valid and reaches the syscall.
-        assertEquals(-1, Ioctl.ioctl(-1, fionread, buffer, 4, 0))
-        assertEquals(Errno.EBADF, Ioctl.errno())
+        assertEquals(-1, Kernel.ioctl(-1, fionread, buffer, 4, 0))
+        assertEquals(Errno.EBADF, Kernel.errno())
     }
 
     @Test
@@ -267,15 +267,15 @@ class JvmIoctlTest {
             try {
                 val flags = ByteArray(8)
                 // FS_IOC_GETFLAGS = _IOR('f', 1, long) -> high bit set.
-                val rc = Ioctl.ioctl(fd, FS_IOC_GETFLAGS, flags)
+                val rc = Kernel.ioctl(fd, FS_IOC_GETFLAGS, flags)
                 if (rc == 0) {
-                    assertEquals(0, Ioctl.errno())
+                    assertEquals(0, Kernel.errno())
                     // Upper 4 bytes are not written by the kernel.
                     assertEquals(0, ByteBuffer.wrap(flags, 4, 4).int)
                 } else {
                     assertTrue(
-                        Ioctl.errno() in setOf(Errno.ENOTTY, Errno.EOPNOTSUPP, Errno.ENOSYS, Errno.EINVAL),
-                        "unexpected errno=${Ioctl.errno()}",
+                        Kernel.errno() in setOf(Errno.ENOTTY, Errno.EOPNOTSUPP, Errno.ENOSYS, Errno.EINVAL),
+                        "unexpected errno=${Kernel.errno()}",
                     )
                 }
             } finally {

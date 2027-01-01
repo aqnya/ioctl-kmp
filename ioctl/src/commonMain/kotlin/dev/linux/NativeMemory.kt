@@ -1,4 +1,4 @@
-package dev.ioctl
+package dev.linux
 
 /**
  * A native pointer address, independent of any platform FFI library.

@@ -1,4 +1,4 @@
-package dev.ioctl
+package dev.linux
 
 internal expect fun nativeIoctlNoArg(fd: Int, request: Int): Int
 

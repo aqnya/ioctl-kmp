@@ -1,109 +1,107 @@
-package dev.ioctl
+package dev.linux
+
+import com.sun.jna.Memory
+import com.sun.jna.Pointer
 
 internal actual fun allocateNativeMemory(size: Long): NativeMemoryHandle =
-    JniMemoryHandle(size)
+    JnaMemoryHandle(size)
 
-private class JniMemoryHandle(private val size: Long) : NativeMemoryHandle {
-    private val pointer: Long = JniNative.malloc(size)
+private class JnaMemoryHandle(size: Long) : NativeMemoryHandle {
+    // JNA requires a non-zero allocation to return a valid pointer.
+    private val memory = Memory(maxOf(size, 1L))
     private var closed = false
 
-    init {
-        if (pointer == 0L) {
-            throw OutOfMemoryError("Failed to allocate $size bytes of native memory")
-        }
-    }
-
-    override val address: Long get() = pointer
+    override val address: Long = Pointer.nativeValue(memory)
 
     override fun clear() {
         checkOpen()
-        JniNative.clear(pointer, size)
+        memory.clear()
     }
 
     override fun read(offset: Long, destination: ByteArray, destinationOffset: Int, length: Int) {
         checkOpen()
-        JniNative.readBytes(pointer, offset, destination, destinationOffset, length)
+        memory.read(offset, destination, destinationOffset, length)
     }
 
     override fun write(offset: Long, source: ByteArray, sourceOffset: Int, length: Int) {
         checkOpen()
-        JniNative.writeBytes(pointer, offset, source, sourceOffset, length)
+        memory.write(offset, source, sourceOffset, length)
     }
 
     override fun getByte(offset: Long): Byte {
         checkOpen()
-        return JniNative.getByte(pointer, offset)
+        return memory.getByte(offset)
     }
 
     override fun setByte(offset: Long, value: Byte) {
         checkOpen()
-        JniNative.setByte(pointer, offset, value)
+        memory.setByte(offset, value)
     }
 
     override fun getShort(offset: Long): Short {
         checkOpen()
-        return JniNative.getShort(pointer, offset)
+        return memory.getShort(offset)
     }
 
     override fun setShort(offset: Long, value: Short) {
         checkOpen()
-        JniNative.setShort(pointer, offset, value)
+        memory.setShort(offset, value)
     }
 
     override fun getInt(offset: Long): Int {
         checkOpen()
-        return JniNative.getInt(pointer, offset)
+        return memory.getInt(offset)
     }
 
     override fun setInt(offset: Long, value: Int) {
         checkOpen()
-        JniNative.setInt(pointer, offset, value)
+        memory.setInt(offset, value)
     }
 
     override fun getLong(offset: Long): Long {
         checkOpen()
-        return JniNative.getLong(pointer, offset)
+        return memory.getLong(offset)
     }
 
     override fun setLong(offset: Long, value: Long) {
         checkOpen()
-        JniNative.setLong(pointer, offset, value)
+        memory.setLong(offset, value)
     }
 
     override fun getFloat(offset: Long): Float {
         checkOpen()
-        return JniNative.getFloat(pointer, offset)
+        return memory.getFloat(offset)
     }
 
     override fun setFloat(offset: Long, value: Float) {
         checkOpen()
-        JniNative.setFloat(pointer, offset, value)
+        memory.setFloat(offset, value)
     }
 
     override fun getDouble(offset: Long): Double {
         checkOpen()
-        return JniNative.getDouble(pointer, offset)
+        return memory.getDouble(offset)
     }
 
     override fun setDouble(offset: Long, value: Double) {
         checkOpen()
-        JniNative.setDouble(pointer, offset, value)
+        memory.setDouble(offset, value)
     }
 
     override fun getPointer(offset: Long): Long {
         checkOpen()
-        return JniNative.getPointer(pointer, offset)
+        return Pointer.nativeValue(memory.getPointer(offset))
     }
 
     override fun setPointer(offset: Long, address: Long) {
         checkOpen()
-        JniNative.setPointer(pointer, offset, address)
+        memory.setPointer(offset, Pointer(address))
     }
 
     override fun close() {
         if (!closed) {
             closed = true
-            JniNative.free(pointer)
+            memory.close()
         }
     }
 

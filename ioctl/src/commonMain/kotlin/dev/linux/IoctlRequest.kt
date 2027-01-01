@@ -1,4 +1,4 @@
-package dev.ioctl
+package dev.linux
 
 /**
  * Builds and decodes Linux `_IOC` ioctl request numbers using the

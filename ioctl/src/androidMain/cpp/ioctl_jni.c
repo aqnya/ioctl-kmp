@@ -13,7 +13,7 @@ static inline void *from_address(jlong address) {
     return (void *)(intptr_t)address;
 }
 
-JNIEXPORT jint JNICALL Java_dev_ioctl_JniNative_ioctlNoArg(
+JNIEXPORT jint JNICALL Java_dev_linux_JniNative_ioctlNoArg(
     JNIEnv *env, jobject thiz, jint fd, jint request) {
     (void)env;
     (void)thiz;
@@ -22,7 +22,7 @@ JNIEXPORT jint JNICALL Java_dev_ioctl_JniNative_ioctlNoArg(
     return rc;
 }
 
-JNIEXPORT jint JNICALL Java_dev_ioctl_JniNative_ioctlInt(
+JNIEXPORT jint JNICALL Java_dev_linux_JniNative_ioctlInt(
     JNIEnv *env, jobject thiz, jint fd, jint request, jint arg) {
     (void)env;
     (void)thiz;
@@ -31,7 +31,7 @@ JNIEXPORT jint JNICALL Java_dev_ioctl_JniNative_ioctlInt(
     return rc;
 }
 
-JNIEXPORT jint JNICALL Java_dev_ioctl_JniNative_ioctlLong(
+JNIEXPORT jint JNICALL Java_dev_linux_JniNative_ioctlLong(
     JNIEnv *env, jobject thiz, jint fd, jint request, jlong arg) {
     (void)env;
     (void)thiz;
@@ -40,7 +40,7 @@ JNIEXPORT jint JNICALL Java_dev_ioctl_JniNative_ioctlLong(
     return rc;
 }
 
-JNIEXPORT jint JNICALL Java_dev_ioctl_JniNative_ioctlPointer(
+JNIEXPORT jint JNICALL Java_dev_linux_JniNative_ioctlPointer(
     JNIEnv *env, jobject thiz, jint fd, jint request, jlong pointer) {
     (void)env;
     (void)thiz;
@@ -49,7 +49,7 @@ JNIEXPORT jint JNICALL Java_dev_ioctl_JniNative_ioctlPointer(
     return rc;
 }
 
-JNIEXPORT jlong JNICALL Java_dev_ioctl_JniNative_syscall(
+JNIEXPORT jlong JNICALL Java_dev_linux_JniNative_syscall(
     JNIEnv *env, jobject thiz, jlong number, jlongArray args) {
     (void)thiz;
     jlong a[6] = {0, 0, 0, 0, 0, 0};
@@ -77,14 +77,14 @@ JNIEXPORT jlong JNICALL Java_dev_ioctl_JniNative_syscall(
     return (jlong)rc;
 }
 
-JNIEXPORT jint JNICALL Java_dev_ioctl_JniNative_lastErrno(
+JNIEXPORT jint JNICALL Java_dev_linux_JniNative_lastErrno(
     JNIEnv *env, jobject thiz) {
     (void)env;
     (void)thiz;
     return (jint)ioctl_kmp_errno;
 }
 
-JNIEXPORT jlong JNICALL Java_dev_ioctl_JniNative_malloc(
+JNIEXPORT jlong JNICALL Java_dev_linux_JniNative_malloc(
     JNIEnv *env, jobject thiz, jlong size) {
     (void)env;
     (void)thiz;
@@ -92,14 +92,14 @@ JNIEXPORT jlong JNICALL Java_dev_ioctl_JniNative_malloc(
     return (jlong)(intptr_t)pointer;
 }
 
-JNIEXPORT void JNICALL Java_dev_ioctl_JniNative_free(
+JNIEXPORT void JNICALL Java_dev_linux_JniNative_free(
     JNIEnv *env, jobject thiz, jlong pointer) {
     (void)env;
     (void)thiz;
     free(from_address(pointer));
 }
 
-JNIEXPORT void JNICALL Java_dev_ioctl_JniNative_clear(
+JNIEXPORT void JNICALL Java_dev_linux_JniNative_clear(
     JNIEnv *env, jobject thiz, jlong pointer, jlong size) {
     (void)env;
     (void)thiz;
@@ -108,7 +108,7 @@ JNIEXPORT void JNICALL Java_dev_ioctl_JniNative_clear(
     }
 }
 
-JNIEXPORT void JNICALL Java_dev_ioctl_JniNative_readBytes(
+JNIEXPORT void JNICALL Java_dev_linux_JniNative_readBytes(
     JNIEnv *env,
     jobject thiz,
     jlong pointer,
@@ -124,7 +124,7 @@ JNIEXPORT void JNICALL Java_dev_ioctl_JniNative_readBytes(
     (*env)->SetByteArrayRegion(env, destination, destinationOffset, length, source);
 }
 
-JNIEXPORT void JNICALL Java_dev_ioctl_JniNative_writeBytes(
+JNIEXPORT void JNICALL Java_dev_linux_JniNative_writeBytes(
     JNIEnv *env,
     jobject thiz,
     jlong pointer,
@@ -141,7 +141,7 @@ JNIEXPORT void JNICALL Java_dev_ioctl_JniNative_writeBytes(
 }
 
 #define DEFINE_GETTER(Name, JType, CType)                                          \
-    JNIEXPORT JType JNICALL Java_dev_ioctl_JniNative_get##Name(                    \
+    JNIEXPORT JType JNICALL Java_dev_linux_JniNative_get##Name(                    \
         JNIEnv *env, jobject thiz, jlong pointer, jlong offset) {                  \
         (void)env;                                                                 \
         (void)thiz;                                                                \
@@ -151,7 +151,7 @@ JNIEXPORT void JNICALL Java_dev_ioctl_JniNative_writeBytes(
     }
 
 #define DEFINE_SETTER(Name, JType, CType)                                          \
-    JNIEXPORT void JNICALL Java_dev_ioctl_JniNative_set##Name(                     \
+    JNIEXPORT void JNICALL Java_dev_linux_JniNative_set##Name(                     \
         JNIEnv *env, jobject thiz, jlong pointer, jlong offset, JType value) {     \
         (void)env;                                                                 \
         (void)thiz;                                                                \
@@ -172,7 +172,7 @@ DEFINE_SETTER(Float, jfloat, float)
 DEFINE_GETTER(Double, jdouble, double)
 DEFINE_SETTER(Double, jdouble, double)
 
-JNIEXPORT jlong JNICALL Java_dev_ioctl_JniNative_getPointer(
+JNIEXPORT jlong JNICALL Java_dev_linux_JniNative_getPointer(
     JNIEnv *env, jobject thiz, jlong pointer, jlong offset) {
     (void)env;
     (void)thiz;
@@ -181,7 +181,7 @@ JNIEXPORT jlong JNICALL Java_dev_ioctl_JniNative_getPointer(
     return (jlong)value;
 }
 
-JNIEXPORT void JNICALL Java_dev_ioctl_JniNative_setPointer(
+JNIEXPORT void JNICALL Java_dev_linux_JniNative_setPointer(
     JNIEnv *env, jobject thiz, jlong pointer, jlong offset, jlong address) {
     (void)env;
     (void)thiz;
@@ -189,7 +189,7 @@ JNIEXPORT void JNICALL Java_dev_ioctl_JniNative_setPointer(
     memcpy((char *)from_address(pointer) + offset, &value, sizeof(value));
 }
 
-JNIEXPORT jint JNICALL Java_dev_ioctl_JniNative_pointerSize(
+JNIEXPORT jint JNICALL Java_dev_linux_JniNative_pointerSize(
     JNIEnv *env, jobject thiz) {
     (void)env;
     (void)thiz;

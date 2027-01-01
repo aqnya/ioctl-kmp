@@ -1,4 +1,4 @@
-package dev.ioctl
+package dev.linux
 
 internal actual fun nativeIoctlNoArg(fd: Int, request: Int): Int =
     JniNative.ioctlNoArg(fd, request)

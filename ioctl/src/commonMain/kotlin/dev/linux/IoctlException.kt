@@ -1,6 +1,6 @@
-package dev.ioctl
+package dev.linux
 
-/** Thrown by [Ioctl.check] and the `ioctlOrThrow` overloads. */
+/** Thrown by [Kernel.check] and the `ioctlOrThrow` overloads. */
 class IoctlException(
     val errno: Int,
     message: String = "ioctl failed: ${Errno.message(errno)} (errno=$errno)",

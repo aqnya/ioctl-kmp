@@ -13,7 +13,7 @@ plugins {
 group = "com.github.aqnya.ioctl-kmp"
 version = providers.gradleProperty("version")
     .orElse(providers.environmentVariable("VERSION"))
-    .orElse("1.0.4")
+    .orElse("2.0.0")
     .get()
 
 kotlin {
@@ -53,7 +53,7 @@ kotlin {
 }
 
 android {
-    namespace = "dev.ioctl"
+    namespace = "dev.linux"
     compileSdk = 34
     buildToolsVersion = "34.0.0"
 

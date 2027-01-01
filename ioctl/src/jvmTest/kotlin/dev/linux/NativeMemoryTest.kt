@@ -1,4 +1,4 @@
-package dev.ioctl
+package dev.linux
 
 import kotlin.test.Test
 import kotlin.test.assertContentEquals

@@ -1,4 +1,4 @@
-package dev.ioctl
+package dev.linux
 
 /**
  * Direct Linux `ioctl(2)` and `syscall(2)` access.
@@ -12,7 +12,7 @@ package dev.ioctl
  *
  * All overloads are thread-safe. Native libraries are loaded lazily.
  */
-object Ioctl {
+object Kernel {
     /**
      * `ioctl(fd, request)` for commands that take no argument.
      *

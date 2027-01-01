@@ -1,4 +1,4 @@
-package dev.ioctl
+package dev.linux
 
 internal object JniNative {
     init {
