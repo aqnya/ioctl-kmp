@@ -13,20 +13,10 @@ plugins {
 group = "com.github.aqnya.ioctl-kmp"
 version = providers.gradleProperty("version")
     .orElse(providers.environmentVariable("VERSION"))
-    .orElse("1.0.3")
+    .orElse("1.0.4")
     .get()
 
 kotlin {
-    applyDefaultHierarchyTemplate {
-        common {
-            // Implementation shared by JVM and Android (JNA is available on both).
-            group("jna") {
-                withJvm()
-                withAndroidTarget()
-            }
-        }
-    }
-
     jvm {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
@@ -47,12 +37,9 @@ kotlin {
             }
         }
 
-        val jnaMain by getting {
+        val jvmMain by getting {
             dependencies {
-                // Plain JNA JAR for both JVM and Android. Android native libraries
-                // cannot be expressed as a transitive AAR dependency in Gradle
-                // module metadata, so ioctl-android bundles libjnidispatch.so
-                // itself (see extractJnaNativeLibs below).
+                // Android uses the bundled JNI shim instead of JNA.
                 implementation("net.java.dev.jna:jna:5.19.1")
             }
         }
@@ -63,28 +50,6 @@ kotlin {
             }
         }
     }
-}
-
-val jnaAndroidNative by configurations.creating {
-    isCanBeConsumed = false
-    isCanBeResolved = true
-}
-
-dependencies {
-    jnaAndroidNative("net.java.dev.jna:jna:5.19.1@aar")
-}
-
-val jnaNativeDir = layout.buildDirectory.dir("generated/jnaNative")
-
-val extractJnaNativeLibs by tasks.registering(Sync::class) {
-    description = "Extracts libjnidispatch.so from the JNA AAR into the Android AAR"
-    val jnaAar = jnaAndroidNative.elements.map { it.single().asFile }
-    inputs.file(jnaAar)
-    from(jnaAar.map { zipTree(it) }) {
-        include("jni/**/libjnidispatch.so")
-        includeEmptyDirs = false
-    }
-    into(jnaNativeDir)
 }
 
 android {
@@ -102,12 +67,8 @@ android {
     }
 
     sourceSets.getByName("main") {
-        jniLibs.srcDir(jnaNativeDir.map { it.dir("jni") })
+        jniLibs.srcDir(layout.projectDirectory.dir("src/androidMain/jniLibs"))
     }
-}
-
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
-    dependsOn(extractJnaNativeLibs)
 }
 
 publishing {

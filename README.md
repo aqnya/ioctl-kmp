@@ -2,9 +2,9 @@
 
 Kotlin Multiplatform 库：在 Kotlin 中直接调用 Linux `ioctl(2)` 与 `syscall(2)`。
 
-- `commonMain`：`Ioctl` API（含 `syscall`）、`IoctlRequest`（`_IO` / `_IOR` / `_IOW` / `_IOWR` 编码与解码）、`Errno`、`IoctlException`
-- `jnaMain`（`jvm` 与 `androidTarget` 共用）：基于 JNA 5.19.1 调用 libc `ioctl` / `syscall`
-- Android 通过 JNA AAR 自带的 `libjnidispatch.so` 支持 armeabi-v7a / arm64-v8a / x86 / x86_64
+- `commonMain`：`Ioctl` API（含 `syscall`）、`IoctlRequest`（`_IO` / `_IOR` / `_IOW` / `_IOWR` 编码与解码）、`Errno`、`IoctlException`、`NativeMemory` / `NativePointer`
+- `jvmMain`：基于 JNA 5.19.1 调用 libc `ioctl` / `syscall`
+- `androidMain`：基于内置 JNI shim（`libioctl_kmp.so`）调用 libc，不依赖 JNA；支持 armeabi-v7a / arm64-v8a / x86 / x86_64
 - JVM 面向 Linux；请求编码使用 Linux asm-generic 布局（x86、x86_64、arm、arm64、riscv）
 - 许可证：Apache-2.0
 
@@ -19,7 +19,7 @@ repositories {
 
 dependencies {
     // 多模块 KMP 工程使用 com.github.<user>.<repo>:<module>:<tag>
-    implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.3")
+    implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.4")
 }
 ```
 
@@ -148,43 +148,43 @@ unzip -oq -j "$AAR" jni/arm64-v8a/libjnidispatch.so -d jna-bionic
    ```
 2. 打 tag 并推送（tag 即依赖版本号）：
    ```bash
-   git tag v1.0.3
-   git push origin v1.0.3
+   git tag v1.0.4
+   git push origin v1.0.4
    ```
    推送 `v*` tag 会自动触发 GitHub Actions 工作流
    `.github/workflows/publish.yml`：它请求 JitPack 构建该 tag 并轮询构建状态，
    失败时输出日志。也可以在 Actions 页面通过 `workflow_dispatch` 手动指定已有 tag。
 3. 查看构建日志：
-   - `https://jitpack.io/#aqnya/ioctl-kmp/v1.0.3`
-   - `https://jitpack.io/com/github/aqnya/ioctl-kmp/v1.0.3/build.log`
+   - `https://jitpack.io/#aqnya/ioctl-kmp/v1.0.4`
+   - `https://jitpack.io/com/github/aqnya/ioctl-kmp/v1.0.4/build.log`
 4. 构建成功后的依赖坐标：
    ```kotlin
-   implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.3")
+   implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.4")
    ```
 
 说明：
 
 - JitPack 多模块坐标格式为 `com.github.<user>.<repo>:<module>:<tag>`；KMP 元数据中的平台模块（`ioctl-jvm`、`ioctl-android`）会按同一 group 发布，Gradle 可直接解析 `ioctl`。
 - 需要重新构建同一个 tag 时，可在 JitPack 页面点击 Rebuild；公开仓库构件 7 天后不可变。
-- 版本由 `-Pversion` 或 `VERSION` 环境变量提供，本地未指定时默认为 `1.0.3`。
+- 版本由 `-Pversion` 或 `VERSION` 环境变量提供，本地未指定时默认为 `1.0.4`。
 
 ## Android 原生库说明
 
-`ioctl-android` AAR 内置从 JNA Android AAR 提取的 `libjnidispatch.so`（全部 ABI；JNA 5.19.1，LGPL-2.1 / Apache-2.0 双许可），因此消费方只需要：
+`ioctl-android` AAR 内置自行编译的 `libioctl_kmp.so`（arm64-v8a / armeabi-v7a / x86 /
+x86_64），通过 JNI 直接调用 libc `ioctl` / `syscall` 以及原生内存分配函数，因此
+Android 端不依赖 JNA。消费方仍然只需要：
 
 ```kotlin
-implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.3")
+implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.4")
 ```
 
-不需要再在 app 中执行以下旧 workaround：
+`ioctl-jvm` 仍使用 JNA 5.19.1。JNI 源码位于
+`ioctl/src/androidMain/cpp/ioctl_jni.c`，重新编译各 ABI：
 
-```kotlin
-// v1.0.0 的 workaround，v1.0.1 起不再需要
-implementation("com.github.aqnya.ioctl-kmp:ioctl:v1.0.0") {
-    exclude(group = "net.java.dev.jna", module = "jna")
-}
-implementation("net.java.dev.jna:jna:5.19.1@aar")
+```bash
+./ioctl/src/androidMain/cpp/build-android-jni.sh
 ```
 
-背景：v1.0.0 的 Gradle metadata 将 JNA 依赖发布成普通 JAR，Android 运行时缺少
-`libjnidispatch.so`；v1.0.1 将 JNA 的原生库打包进 `ioctl-android` AAR 修复。
+在 Termux 上编译全部 ABI 前需要先安装 `ndk-multilib`（`pkg install ndk-multilib`）。
+旧版本（v1.0.3 及更早）的 `ioctl-android` 曾通过 JNA AAR 的 `libjnidispatch.so`
+实现；现在改为内置 JNI 后不再需要 JNA 的原生库或依赖。
